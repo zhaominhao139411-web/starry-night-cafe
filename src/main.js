@@ -10,7 +10,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 const scene = new THREE.Scene();
 const EYE = 1.66;
-const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true };
+const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true, visY: 0 };
 const camera = new THREE.PerspectiveCamera(72, W / H, 0.05, 400);
 camera.rotation.order = 'YXZ';
 
@@ -457,7 +457,9 @@ function frame() {
   if (spd > 0.15) player.bob += dt * (running ? 11.5 : 7.6);
   const bobY = Math.sin(player.bob) * (running ? 0.032 : 0.019) * Math.min(1, spd);
   const tilt = Math.cos(player.bob * 0.5) * 0.006 * Math.min(1, spd);
-  camera.position.set(player.x, player.y + EYE + bobY, player.z);
+  // the step up to the terrace is a step, not a lift
+  player.visY += (player.y - player.visY) * (1 - Math.exp(-12 * dt));
+  camera.position.set(player.x, player.visY + EYE + bobY, player.z);
   camera.rotation.set(player.pitch, player.yaw, tilt);
 
   requestAnimationFrame(frame);
