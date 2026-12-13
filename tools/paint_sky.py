@@ -45,7 +45,7 @@ STARS = [
     (66.0, 38.0, 9.0),
     (78.0, 24.0, 10.0),
 ]
-MOON = (-26.0, 29.0, 17.0)
+MOON = (-30.0, 27.0, 21.0)
 
 # for a ceiling (a full turn of the sky) a good many more stars are wanted
 if AZ_DEG >= 350:
@@ -175,30 +175,42 @@ def main():
 
     azd, eld, reach = MOON
     x, y = to_xy(math.radians(azd), math.radians(eld))
-    r0 = reach * 2.2
+    r0 = reach * 2.4
+
+    # its light, laid as strokes: a haze of short pale dashes, not a disc
     glow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow, 'RGBA')
-    for gr, ga in ((2.8, 24), (1.9, 38), (1.3, 58)):
-        gd.ellipse([x - r0 * gr, y - r0 * gr, x + r0 * gr, y + r0 * gr], fill=(255, 228, 152, ga))
+    for _ in range(320):
+        gr = r0 * rng.uniform(1.05, 2.95)
+        th = rng.uniform(0, TAU)
+        px, py = x + math.cos(th) * gr, y + math.sin(th) * gr
+        ln = rng.uniform(10, 44)
+        gd.line([(px, py), (px + math.cos(th + 1.57) * ln, py + math.sin(th + 1.57) * ln)],
+                fill=(250, 232, 168, int(rng.uniform(16, 38))), width=int(rng.uniform(2, 5)))
     img = Image.alpha_composite(img, glow)
     d = ImageDraw.Draw(img, 'RGBA')
-    d.ellipse([x - r0, y - r0, x + r0, y + r0], fill=(255, 240, 186, 255))
-    for i in range(26):
-        px = x + rng.uniform(-0.55, 0.75) * r0
-        py = y + rng.uniform(-0.6, 0.8) * r0
-        if (px - x) ** 2 + (py - y) ** 2 > (r0 * 0.92) ** 2:
-            continue
-        d.line([(px, py), (px + rng.uniform(8, 26), py + rng.uniform(-5, 5))],
-               fill=(38, 52, 104, 200), width=int(rng.uniform(3, 7)))
-    for ring, alpha in ((1.3, 160), (1.6, 120), (2.0, 90), (2.45, 65)):
+
+    # the crescent: his moon is a thin paring, one disc bitten out of another
+    disc = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(disc).ellipse([x - r0, y - r0, x + r0, y + r0], fill=255)
+    cut = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(cut).ellipse([x - r0 * 0.30, y - r0 * 1.30, x + r0 * 1.30, y + r0 * 0.80], fill=255)
+    img.paste((255, 242, 190), (0, 0), ImageChops.subtract(disc, cut))
+    d = ImageDraw.Draw(img, 'RGBA')
+
+    # rings of paint about it, each a broken circle of short strokes, as on his canvas
+    for ring, alpha, width in ((1.15, 210, 7), (1.38, 180, 6), (1.64, 150, 5), (1.94, 120, 4), (2.28, 90, 3)):
         rj = r0 * ring
-        n = max(14, int(rj * 0.5))
+        n = max(14, int(rj * 0.42))
         for i in range(n):
+            if rng.random() < 0.22:
+                continue
             th0 = i / n * TAU
-            th1 = th0 + TAU / n * rng.uniform(0.25, 0.6)
-            pts = [(x + math.cos(th0 + (th1 - th0) * s / 6) * rj,
-                    y + math.sin(th0 + (th1 - th0) * s / 6) * rj) for s in range(7)]
-            d.line(pts, fill=(242, 230, 182, alpha), width=2, joint='curve')
+            th1 = th0 + TAU / n * rng.uniform(0.80, 0.98)
+            wob = 1.0 + rng.uniform(-0.07, 0.07)
+            pts = [(x + math.cos(th0 + (th1 - th0) * s / 6) * rj * wob,
+                    y + math.sin(th0 + (th1 - th0) * s / 6) * rj * wob) for s in range(7)]
+            d.line(pts, fill=(246, 236, 186, alpha), width=width, joint='curve')
 
     out = sys.argv[1] if len(sys.argv) > 1 else 'src/sky_paint.png'
     img.convert('RGB').save(out)
