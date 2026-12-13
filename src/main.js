@@ -1,0 +1,465 @@
+import * as THREE from 'three';
+
+const W = 1600, H = 1200;
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+
+const scene = new THREE.Scene();
+const EYE = 1.66;
+const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true };
+const camera = new THREE.PerspectiveCamera(72, W / H, 0.05, 400);
+camera.rotation.order = 'YXZ';
+
+const q = new URLSearchParams(location.search);
+if (q.has('cam')) {
+  const v = q.get('cam').split(',').map(Number);
+  player.x = v[0]; player.z = v[2]; player.y = v[1] - EYE;
+  const dx = v[3] - v[0], dy = v[4] - v[1], dz = v[5] - v[2];
+  player.yaw = Math.atan2(-dx, -dz);
+  player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+}
+if (q.has('fov')) camera.fov = Number(q.get('fov'));
+camera.updateProjectionMatrix();
+camera.position.set(player.x, player.y + EYE, player.z);
+camera.rotation.set(player.pitch, player.yaw, 0);
+
+const LIGHTS = [
+  { p: [-6.0, 3.05, 1.35], c: 0xffab48, i: 4.0 },
+  { p: [-1.6, 3.05, 1.35], c: 0xffa03a, i: 4.0 },
+  { p: [-3.4, 5.20, 0.65], c: 0xff9a34, i: 2.2 },
+  { p: [-3.2, 0.50, 2.60], c: 0xff9838, i: 6.0 },
+];
+
+const shared = {
+  uTime: { value: 0 },
+  uAmbient: { value: new THREE.Color(0x182642) },
+  uMoonDir: { value: new THREE.Vector3(0.60, 0.42, -0.68).normalize() },
+  uMoonCol: { value: new THREE.Color(0x2e4478) },
+  uFog: { value: new THREE.Color(0x0a1128) },
+  uLPos: { value: LIGHTS.map(l => new THREE.Vector3(l.p[0], l.p[1], l.p[2])) },
+  uLCol: { value: LIGHTS.map(l => new THREE.Color(l.c)) },
+  uLInt: { value: LIGHTS.map(l => l.i) },
+};
+
+const INLINE = globalThis.__INLINE || null;
+function assetUrl(u) { return (INLINE && INLINE.assets && INLINE.assets[u]) || u; }
+async function text(p) {
+  if (INLINE && INLINE.shaders && INLINE.shaders[p]) return INLINE.shaders[p];
+  const r = await fetch(p);
+  return r.text();
+}
+const [common, paintVert, paintFragSrc, skyFragSrc, postVert, postFrag, bloomFrag] = await Promise.all([
+  text('./src/shaders/common.glsl'),
+  text('./src/shaders/paint.vert.glsl'),
+  text('./src/shaders/paint.frag.glsl'),
+  text('./src/shaders/sky_live.frag.glsl'),
+  text('./src/shaders/post.vert.glsl'),
+  text('./src/shaders/post.glsl'),
+  text('./src/shaders/bloom.glsl'),
+]);
+const paintFrag = paintFragSrc.replace('//COMMON', common);
+const skyFrag = skyFragSrc.replace('//COMMON', common);
+
+const skyTex = await new Promise(function (res, rej) {
+  new THREE.TextureLoader().load(assetUrl('./src/sky_paint.png'), res, undefined, rej);
+});
+skyTex.colorSpace = THREE.SRGBColorSpace;
+skyTex.flipY = false;
+skyTex.wrapS = THREE.RepeatWrapping;
+skyTex.wrapT = THREE.ClampToEdgeWrapping;
+skyTex.anisotropy = 4;
+
+const skyFlow = await new Promise(function (res, rej) {
+  new THREE.TextureLoader().load(assetUrl('./src/sky_flow.png'), res, undefined, rej);
+});
+skyFlow.colorSpace = THREE.NoColorSpace;
+skyFlow.flipY = false;
+skyFlow.wrapS = THREE.RepeatWrapping;
+skyFlow.wrapT = THREE.ClampToEdgeWrapping;
+skyFlow.anisotropy = 4;
+
+function paint(kind, a, b, o) {
+  o = o || {};
+  return new THREE.ShaderMaterial({
+    vertexShader: paintVert,
+    fragmentShader: paintFrag,
+    uniforms: Object.assign({}, shared, {
+      uKind: { value: kind },
+      uColA: { value: new THREE.Color(a) },
+      uColB: { value: new THREE.Color(b) },
+      uDir: { value: o.dir === undefined ? -1 : o.dir },
+      uScale: { value: o.scale || 1 },
+      uEmis: { value: o.emis || 0 },
+      uGloss: { value: o.gloss || 0 },
+      uBump: { value: o.bump === undefined ? 1 : o.bump },
+    }),
+    side: o.side || THREE.FrontSide,
+  });
+}
+
+const M = {
+  cobble: paint(0, 0x232c48, 0x334060, { scale: 0.9, gloss: 1.0 }),
+  stucco: paint(1, 0xb98a33, 0xe6b350, { scale: 0.95 }),
+  awning: paint(2, 0xc28a24, 0xf0c34c, { scale: 1.0, emis: 0.06, side: THREE.DoubleSide }),
+  awningUnder: paint(2, 0xe0ab3c, 0xffd873, { scale: 1.0, emis: 0.30, side: THREE.DoubleSide }),
+  wood:   paint(3, 0x2a1a0f, 0x452c19, { scale: 0.65 }),
+  roof:   paint(4, 0x1e1828, 0x332a40, { scale: 1.2 }),
+  stone:  paint(5, 0x574a3a, 0x7a6a50, { scale: 0.75 }),
+  glass:  paint(6, 0xffa238, 0xffcf6e, { emis: 1.25, dir: 1.57, scale: 0.5 }),
+  glass2: paint(6, 0xffb050, 0xffdc8a, { emis: 1.55, dir: 1.57, scale: 0.5 }),
+  glass3: paint(6, 0xff9420, 0xffc058, { emis: 0.95, dir: 1.57, scale: 0.5 }),
+  dark:   paint(7, 0x0c1020, 0x161c30, { scale: 1.7 }),
+  iron:   paint(8, 0x0a0c12, 0x141822, { scale: 0.55, dir: 1.57 }),
+  leaf:   paint(9, 0x16210f, 0x223012, { scale: 0.55, dir: 1.2 }),
+};
+
+function box(w, h, d, mat, x, y, z, rx, ry) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  if (rx) m.rotation.x = rx;
+  if (ry) m.rotation.y = ry;
+  scene.add(m);
+  return m;
+}
+function plane(w, h, mat, x, y, z, rx, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z);
+  if (rx) m.rotation.x = rx;
+  if (ry) m.rotation.y = ry;
+  scene.add(m);
+  return m;
+}
+
+// street, terrace, café
+plane(120, 120, M.cobble, 0, 0, 0, -Math.PI / 2);
+box(10.2, 0.26, 2.7, M.stone, -3.0, 0.13, 1.35);
+box(10.2, 4.9, 0.7, M.stucco, -3.0, 2.45, -0.35);
+box(10.8, 0.34, 0.95, M.stone, -3.0, 4.95, -0.35);
+box(10.4, 0.14, 0.86, M.stone, -3.0, 4.52, -0.32);
+box(10.4, 0.34, 0.84, M.stone, -3.0, 0.22, -0.31);
+plane(0.72, 4.9, M.dark, 2.12, 2.45, -0.35, 0, Math.PI / 2);
+
+// awning, sloping out over the tables
+const aw = plane(9.4, 2.86, M.awning, -3.5, 3.29, 1.38);
+aw.rotation.set(-Math.PI / 2 - 0.24, 0, 0);
+const awU = plane(9.3, 2.8, M.awningUnder, -3.5, 3.24, 1.38);
+awU.rotation.set(-Math.PI / 2 - 0.24, 0, 0);
+for (let i = 0; i < 17; i++) {
+  box(0.56, 0.20 + (i % 2) * 0.05, 0.035, M.awning, -8.0 + i * 0.56, 2.80 - (i % 2) * 0.02, 2.74);
+}
+
+// the light the terrace throws down on the wet cobbles
+const poolMat = new THREE.ShaderMaterial({
+  vertexShader: paintVert,
+  fragmentShader: 'varying vec3 vP; void main(){ float d = length(vP.xz - vec2(-3.2, 2.0)); float a = smoothstep(4.4, 0.2, d) * 0.20; gl_FragColor = vec4(vec3(1.0, 0.48, 0.14) * a, 1.0); }',
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+plane(20, 16, poolMat, -3.2, 0.02, 2.0, -Math.PI / 2);
+box(0.09, 2.9, 0.09, M.iron, -8.05, 1.45, 2.70);
+box(0.09, 2.9, 0.09, M.iron, 1.62, 1.45, 2.70);
+box(10.3, 0.16, 0.14, M.stone, -3.0, 0.08, 2.72);
+
+// openings: warm rooms behind glass, and the frames that hold them
+function opening(x, y, w, h, gm) {
+  plane(w, h, gm || M.glass, x, y, 0.02);
+  const f = 0.09;
+  box(w + f * 2, f, 0.12, M.wood, x, y + h / 2 + f / 2, 0.06);
+  box(w + f * 2, f, 0.12, M.wood, x, y - h / 2 - f / 2, 0.06);
+  box(f, h + f * 2, 0.12, M.wood, x - w / 2 - f / 2, y, 0.06);
+  box(f, h + f * 2, 0.12, M.wood, x + w / 2 + f / 2, y, 0.06);
+  box(0.05, h, 0.1, M.wood, x, y, 0.07);
+  box(w, 0.05, 0.1, M.wood, x, y + h * 0.12, 0.07);
+}
+opening(-6.4, 1.45, 1.15, 2.55, M.glass2);
+opening(-3.9, 1.95, 1.85, 1.45, M.glass);
+opening(-1.4, 1.95, 1.35, 1.45, M.glass2);
+opening(0.9, 2.05, 0.9, 1.2, M.glass3);
+
+// tables and chairs
+function table(x, z) {
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.055, 22), M.wood);
+  top.position.set(x, 0.86, z); scene.add(top);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.62, 10), M.iron);
+  post.position.set(x, 0.55, z); scene.add(post);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.26, 0.05, 14), M.iron);
+  base.position.set(x, 0.27, z); scene.add(base);
+}
+function chair(x, z, ry) {
+  ry = ry || 0;
+  box(0.40, 0.045, 0.38, M.wood, x, 0.47, z, 0, ry);
+  const dx = Math.cos(ry) * 0.17, dz = -Math.sin(ry) * 0.17;
+  box(0.045, 0.46, 0.045, M.wood, x - dx, 0.70, z - dz, 0, ry);
+  box(0.045, 0.46, 0.045, M.wood, x + dx, 0.70, z - dz, 0, ry);
+  box(0.40, 0.10, 0.035, M.wood, x, 0.90, z - dz, 0, ry);
+  box(0.40, 0.06, 0.035, M.wood, x, 0.72, z - dz, 0, ry);
+}
+const TABLES = [[-7.2, 1.25], [-5.2, 1.25], [-3.2, 1.25], [-1.2, 1.25], [0.8, 1.25]];
+TABLES.forEach(function (p) {
+  table(p[0], p[1]);
+  chair(p[0] - 0.30, p[1] + 0.66, 0);
+  chair(p[0] + 0.30, p[1] + 0.66, 0);
+  chair(p[0] - 0.30, p[1] - 0.62, Math.PI);
+  chair(p[0] + 0.30, p[1] - 0.62, Math.PI);
+});
+
+// the people at the tables are only shapes against the light, as they are in his painting
+function diner(x, z, ry) {
+  ry = ry || 0;
+  box(0.38, 0.52, 0.26, M.dark, x, 0.90, z, 0, ry);
+  box(0.30, 0.16, 0.24, M.dark, x, 1.22, z - 0.02, 0, ry);
+  const hd = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), M.dark);
+  hd.position.set(x, 1.40, z); scene.add(hd);
+}
+diner(-5.9, 1.90, 0.15);
+diner(-2.3, 1.90, -0.1);
+diner(-7.0, 0.60, 2.9);
+diner(0.4, 1.90, 0.1);
+
+// the waiter, standing by the door with a tray
+box(0.34, 0.92, 0.24, M.dark, -4.6, 1.30, 0.55);
+box(0.34, 0.70, 0.22, M.dark, -4.6, 0.42, 0.55);
+const wh = new THREE.Mesh(new THREE.SphereGeometry(0.130, 10, 8), M.dark);
+wh.position.set(-4.6, 1.92, 0.55); scene.add(wh);
+box(0.42, 0.03, 0.30, M.dark, -4.78, 1.55, 0.55);
+
+// two figures out in the dark street, for the scale of the night
+function stander(x, z) {
+  box(0.34, 0.95, 0.24, M.dark, x, 1.32, z);
+  box(0.34, 0.72, 0.22, M.dark, x, 0.42, z);
+  const hd = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), M.dark);
+  hd.position.set(x, 1.95, z); scene.add(hd);
+}
+stander(-11.5, 5.2);
+stander(-13.6, 3.4);
+
+// lanterns hung from the frame
+function lantern(x) {
+  box(0.26, 0.30, 0.26, M.glass, x, 3.05, 1.35);
+  box(0.30, 0.04, 0.30, M.iron, x, 3.22, 1.35);
+  box(0.03, 0.55, 0.03, M.iron, x, 3.50, 1.35);
+}
+lantern(-6.0);
+lantern(-1.6);
+
+// planters along the edge
+function planter(x) {
+  box(0.75, 0.34, 0.34, M.wood, x, 0.42, 2.55);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), M.leaf);
+  b.scale.set(1.0, 0.8, 0.7); b.position.set(x, 0.78, 2.55); scene.add(b);
+}
+planter(-8.4);
+planter(1.9);
+
+// the town on the left: dark shapes, waking windows
+box(6.2, 7.4, 7.0, M.dark, -12.8, 3.7, 0.6);
+box(6.9, 0.5, 7.6, M.roof, -12.8, 7.65, 0.6);
+box(5.4, 6.0, 6.0, M.dark, -19.2, 3.0, -2.2);
+box(6.0, 0.45, 6.6, M.roof, -19.2, 6.2, -2.2);
+box(4.6, 5.2, 5.0, M.dark, -17.0, 2.6, 7.0);
+box(5.1, 0.4, 5.5, M.roof, -17.0, 5.4, 7.0);
+function win(x, y, z, w, h, ry) { plane(w, h, M.glass, x, y, z, 0, ry || 0); }
+win(-9.66, 4.9, 2.1, 0.5, 0.72, Math.PI / 2);
+win(-9.66, 3.0, -1.2, 0.5, 0.72, Math.PI / 2);
+win(-9.66, 5.6, -2.4, 0.5, 0.72, Math.PI / 2);
+win(-22.0, 3.6, -2.0, 0.45, 0.65, Math.PI / 2);
+win(-16.4, 3.2, 4.4, 0.45, 0.65, 0);
+
+// the floor above the awning, with its own windows
+
+// one far lamp, for depth
+box(0.22, 0.3, 0.22, M.glass, -14.6, 3.1, 5.6);
+
+// the sky
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(150, 48, 32),
+  new THREE.ShaderMaterial({ vertexShader: paintVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false, uniforms: {
+    uTime: shared.uTime,
+    tPaint: { value: skyTex },
+    tFlow: { value: skyFlow },
+    uAlive: { value: 0 },
+    uAmp: { value: 0.0032 },
+    uAz0: { value: 0 },
+    uAzSpan: { value: 200 * Math.PI / 180 },
+    uElTop: { value: 72 * Math.PI / 180 },
+  } })
+);
+const viewDir = new THREE.Vector3();
+camera.getWorldDirection(viewDir);
+sky.material.uniforms.uAz0.value = Math.atan2(viewDir.z, viewDir.x) + 0.90;
+sky.renderOrder = -1;
+scene.add(sky);
+
+// post
+const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postMat = new THREE.ShaderMaterial({
+  vertexShader: postVert,
+  fragmentShader: postFrag,
+  uniforms: { tDiffuse: { value: rt.texture }, tBloom: { value: null }, uExposure: { value: 1.0 }, uTime: { value: 0 } },
+  depthWrite: false,
+});
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+// bloom: pull the lights out, blur them twice, lay them back over the picture
+const BW = W >> 2, BH = H >> 2;
+const rtB = new THREE.WebGLRenderTarget(BW, BH, { type: THREE.HalfFloatType });
+const rtC = new THREE.WebGLRenderTarget(BW, BH, { type: THREE.HalfFloatType });
+const bloomScene = new THREE.Scene();
+const bloomCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const brightMat = new THREE.ShaderMaterial({
+  vertexShader: postVert,
+  fragmentShader: bloomFrag,
+  uniforms: { tDiffuse: { value: rt.texture }, uDir: { value: new THREE.Vector2(0, 0) }, uBright: { value: 1 } },
+  depthWrite: false,
+});
+const blurMat = new THREE.ShaderMaterial({
+  vertexShader: postVert,
+  fragmentShader: bloomFrag,
+  uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2(1 / BW, 0) }, uBright: { value: 0 } },
+  depthWrite: false,
+});
+const bloomQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brightMat);
+bloomScene.add(bloomQuad);
+postMat.uniforms.tBloom.value = rtB.texture;
+
+const clock = new THREE.Clock();
+let lastT = 0;
+
+// ---- what you can walk into
+const solids = [
+  { x0: -8.15, x1: 2.15, z0: -0.80, z1: 0.05 },
+  { x0: -16.1, x1: -9.55, z0: -3.0, z1: 4.2 },
+  { x0: -22.3, x1: -16.2, z0: -5.4, z1: 1.1 },
+  { x0: -19.6, x1: -14.4, z0: 4.4, z1: 9.6 },
+  { x0: -8.45, x1: -7.95, z0: 2.40, z1: 2.95 },
+  { x0: 1.35, x1: 1.9, z0: 2.40, z1: 2.95 },
+];
+TABLES.forEach(function (t) {
+  solids.push({ x0: t[0] - 0.52, x1: t[0] + 0.52, z0: t[1] - 0.52, z1: t[1] + 0.52 });
+});
+const TERRACE = { x0: -8.2, x1: 2.2, z0: -0.25, z1: 2.75 };
+
+function groundAt(x, z) {
+  if (x > TERRACE.x0 && x < TERRACE.x1 && z > TERRACE.z0 && z < TERRACE.z1) return 0.26;
+  return 0.0;
+}
+function pushOut(p, r) {
+  for (let i = 0; i < solids.length; i++) {
+    const s = solids[i];
+    if (p.x > s.x0 - r && p.x < s.x1 + r && p.z > s.z0 - r && p.z < s.z1 + r) {
+      const dx1 = s.x1 + r - p.x, dx0 = p.x - (s.x0 - r);
+      const dz1 = s.z1 + r - p.z, dz0 = p.z - (s.z0 - r);
+      const m = Math.min(dx1, dx0, dz1, dz0);
+      if (m === dx1) p.x = s.x1 + r;
+      else if (m === dx0) p.x = s.x0 - r;
+      else if (m === dz1) p.z = s.z1 + r;
+      else p.z = s.z0 - r;
+    }
+  }
+}
+
+// ---- keys, and the mouse
+const keys = Object.create(null);
+addEventListener('keydown', function (e) {
+  keys[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', function (e) { keys[e.code] = false; });
+addEventListener('blur', function () { for (const k in keys) keys[k] = false; });
+
+canvas.addEventListener('click', function () { if (canvas.requestPointerLock) canvas.requestPointerLock(); });
+const hint = document.createElement('div');
+hint.textContent = 'click to walk · W A S D · mouse to look · shift to run · space to jump · esc to let go';
+hint.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);color:#e9e2cb;font:12px/1.6 ui-rounded,-apple-system,system-ui;opacity:1;transition:opacity .5s;letter-spacing:.06em;background:#0a0d18cc;padding:8px 14px;border-radius:999px;border:1px solid #ffffff1a;pointer-events:none;white-space:nowrap;z-index:9';
+document.body.appendChild(hint);
+document.addEventListener('pointerlockchange', function () {
+  hint.style.opacity = document.pointerLockElement === canvas ? '0' : '1';
+});
+document.addEventListener('mousemove', function (e) {
+  if (document.pointerLockElement !== canvas) return;
+  player.yaw -= e.movementX * 0.0023;
+  player.pitch -= e.movementY * 0.0023;
+  player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
+});
+
+// a small dev hook: ?go=KeyW:1800 holds a key for that many ms (for testing on a headless run)
+if (q.has('go')) {
+  const parts = q.get('go').split(':');
+  const code = parts[0] || 'KeyW';
+  const ms = Number(parts[1] || 1500);
+  keys[code] = true;
+  setTimeout(function () { keys[code] = false; }, ms);
+}
+
+let frames = 0;
+function frame() {
+  const t = clock.getElapsedTime();
+  shared.uTime.value = t;
+  postMat.uniforms.uTime.value = t;
+  sky.material.uniforms.uTime.value = t;
+  sky.material.uniforms.uAlive.value = Math.min(1.0, Math.max(0.0, (t - 1.4) / 5.0));
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+
+  bloomQuad.material = brightMat;
+  renderer.setRenderTarget(rtB);
+  renderer.render(bloomScene, bloomCam);
+  bloomQuad.material = blurMat;
+  blurMat.uniforms.tDiffuse.value = rtB.texture;
+  blurMat.uniforms.uDir.value.set(1.6 / BW, 0);
+  renderer.setRenderTarget(rtC);
+  renderer.render(bloomScene, bloomCam);
+  blurMat.uniforms.tDiffuse.value = rtC.texture;
+  blurMat.uniforms.uDir.value.set(0, 1.6 / BH);
+  renderer.setRenderTarget(rtB);
+  renderer.render(bloomScene, bloomCam);
+  postMat.uniforms.tBloom.value = rtB.texture;
+
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCam);
+  frames++;
+  if (frames === 3) window.__ready = true;
+  const dt = Math.min(0.05, Math.max(0.0, t - lastT));
+  lastT = t;
+
+  // ---- walk like a person
+  const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const running = !!(keys.ShiftLeft || keys.ShiftRight);
+  const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+  let wx = -sy * iz + cy * ix;
+  let wz = -cy * iz - sy * ix;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 0) { wx /= wl; wz /= wl; }
+  const want = (wl > 0 ? (running ? 3.4 : 1.55) : 0);
+  const k = 1 - Math.exp(-10 * dt);
+  player.vx += (wx * want - player.vx) * k;
+  player.vz += (wz * want - player.vz) * k;
+  player.x += player.vx * dt;
+  player.z += player.vz * dt;
+  pushOut(player, 0.34);
+
+  const g = groundAt(player.x, player.z);
+  if (keys.Space && player.onGround) { player.vy = 4.1; player.onGround = false; }
+  player.vy -= 9.8 * dt;
+  player.y += player.vy * dt;
+  if (player.y <= g) { player.y = g; player.vy = 0; player.onGround = true; }
+  else { player.onGround = false; }
+
+  const spd = Math.hypot(player.vx, player.vz);
+  if (spd > 0.15) player.bob += dt * (running ? 11.5 : 7.6);
+  const bobY = Math.sin(player.bob) * (running ? 0.032 : 0.019) * Math.min(1, spd);
+  const tilt = Math.cos(player.bob * 0.5) * 0.006 * Math.min(1, spd);
+  camera.position.set(player.x, player.y + EYE + bobY, player.z);
+  camera.rotation.set(player.pitch, player.yaw, tilt);
+
+  requestAnimationFrame(frame);
+}
+frame();
