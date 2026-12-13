@@ -102,7 +102,7 @@ function paint(kind, a, b, o) {
 }
 
 const M = {
-  cobble: paint(0, 0x232c48, 0x334060, { scale: 0.9, gloss: 1.0 }),
+  cobble: paint(0, 0x2a3050, 0x3d4468, { scale: 2.2, gloss: 1.0 }),
   stucco: paint(1, 0xb98a33, 0xe6b350, { scale: 0.95 }),
   awning: paint(2, 0xc28a24, 0xf0c34c, { scale: 1.0, emis: 0.06, side: THREE.DoubleSide }),
   awningUnder: paint(2, 0xe0ab3c, 0xffd873, { scale: 1.0, emis: 0.30, side: THREE.DoubleSide }),
@@ -117,11 +117,12 @@ const M = {
   leaf:   paint(9, 0x16210f, 0x223012, { scale: 0.55, dir: 1.2 }),
 };
 
-function box(w, h, d, mat, x, y, z, rx, ry) {
+function box(w, h, d, mat, x, y, z, rx, ry, rz) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
   if (rx) m.rotation.x = rx;
   if (ry) m.rotation.y = ry;
+  if (rz) m.rotation.z = rz;
   scene.add(m);
   return m;
 }
@@ -256,13 +257,46 @@ function planter(x) {
 planter(-8.4);
 planter(1.9);
 
-// the town on the left: dark shapes, waking windows
-box(6.2, 7.4, 7.0, M.dark, -12.8, 3.7, 0.6);
-box(6.9, 0.5, 7.6, M.roof, -12.8, 7.65, 0.6);
-box(5.4, 6.0, 6.0, M.dark, -19.2, 3.0, -2.2);
-box(6.0, 0.45, 6.6, M.roof, -19.2, 6.2, -2.2);
-box(4.6, 5.2, 5.0, M.dark, -17.0, 2.6, 7.0);
-box(5.1, 0.4, 5.5, M.roof, -17.0, 5.4, 7.0);
+// ---- the town: stone footings, plastered walls, pitched roofs, shutters
+function shuttered(x, y, z, w, h, ry) {
+  plane(w, h, M.glass, x, y, z, 0, ry || 0);
+  const zf = z + (ry ? 0 : 0.02);
+  box(w + 0.16, 0.08, 0.10, M.wood, x, y + h / 2 + 0.04, zf, 0, ry || 0);
+  box(w + 0.16, 0.08, 0.10, M.wood, x, y - h / 2 - 0.04, zf, 0, ry || 0);
+  box(0.08, h + 0.16, 0.10, M.wood, x - w / 2 - 0.04, y, zf, 0, ry || 0);
+  box(0.08, h + 0.16, 0.10, M.wood, x + w / 2 + 0.04, y, zf, 0, ry || 0);
+  box(0.36, h + 0.06, 0.07, M.wood, x - w / 2 - 0.28, y, zf + 0.02, 0, ry || 0);
+  box(0.36, h + 0.06, 0.07, M.wood, x + w / 2 + 0.28, y, zf + 0.02, 0, ry || 0);
+}
+
+function house(x, z, w, d, h, roofRise, lit) {
+  const fz = z + d / 2;
+  box(w, h, d, M.dark, x, h / 2, z);
+  box(w + 0.16, 0.42, d + 0.16, M.stone, x, 0.21, z);
+  box(w + 0.16, 0.12, d + 0.16, M.stone, x, h - 0.10, z);
+  // two roof planes meeting at the ridge
+  const slope = Math.atan2(roofRise, w / 2);
+  box(w / 2 + 0.30, 0.16, d + 0.55, M.roof, x - w / 4, h + roofRise / 2 + 0.05, z, 0, 0, slope);
+  box(w / 2 + 0.30, 0.16, d + 0.55, M.roof, x + w / 4, h + roofRise / 2 + 0.05, z, 0, 0, -slope);
+  box(w + 0.42, 0.10, d + 0.42, M.wood, x, h + 0.02, z);
+  box(0.45, roofRise * 0.8, 0.45, M.dark, x + w * 0.24, h + roofRise * 0.75, z + d * 0.18);
+  // the front, facing the street
+  const wy = h * 0.70;
+  shuttered(x - w * 0.26, wy, fz + 0.03, 0.62, 0.86);
+  shuttered(x + w * 0.26, wy, fz + 0.03, 0.62, 0.86);
+  if (lit) {
+    shuttered(x - w * 0.22, h * 0.30, fz + 0.03, 0.66, 0.92);
+    shuttered(x + w * 0.26, h * 0.30, fz + 0.03, 0.60, 0.92);
+  }
+  box(0.98, 1.95, 0.10, M.wood, x + w * 0.02, 0.98, fz + 0.04);
+  box(0.80, 1.80, 0.06, M.glass3, x + w * 0.02, 0.98, fz + 0.10);
+}
+
+house(-12.8, 0.6, 6.2, 7.0, 7.2, 1.5, true);
+house(-19.2, -2.2, 5.4, 6.0, 6.0, 1.3, true);
+house(-17.0, 7.0, 4.6, 5.0, 5.2, 1.1, false);
+house(-25.5, 2.5, 5.0, 5.6, 6.6, 1.4, true);
+house(-30.0, -3.0, 4.4, 5.0, 5.4, 1.2, false);
 function win(x, y, z, w, h, ry) { plane(w, h, M.glass, x, y, z, 0, ry || 0); }
 win(-9.66, 4.9, 2.1, 0.5, 0.72, Math.PI / 2);
 win(-9.66, 3.0, -1.2, 0.5, 0.72, Math.PI / 2);
@@ -285,8 +319,8 @@ const sky = new THREE.Mesh(
     uAlive: { value: 0 },
     uAmp: { value: 0.0032 },
     uAz0: { value: 0 },
-    uAzSpan: { value: 200 * Math.PI / 180 },
-    uElTop: { value: 72 * Math.PI / 180 },
+    uAzSpan: { value: Math.PI * 2 },
+    uElTop: { value: Math.PI / 2 },
   } })
 );
 const viewDir = new THREE.Vector3();
