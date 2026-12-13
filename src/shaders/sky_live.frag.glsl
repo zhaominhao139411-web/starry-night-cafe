@@ -47,9 +47,12 @@ void main(){
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   c += c * smoothstep(0.34, 0.88, l) * 0.28;
 
-  // past the painted window, fall away into the dark
-  float edge = smoothstep(0.02, 0.12, u) * smoothstep(0.98, 0.88, u) * smoothstep(1.12, 0.98, v);
-  c *= edge;
+  // the two ends of the sky are the same place: let them melt into one another
+  float seam = smoothstep(0.975, 1.0, abs(u - 0.5) * 2.0);
+  c = mix(c, paintAt(vec2(1.0 - u, v)) * 0.85, seam * 0.45);
+
+  // the foot of the sky, under the horizon, goes dark
+  c *= smoothstep(1.02, 0.94, v);
 
   // warm air over the roofs
   c += vec3(0.040, 0.018, 0.004) * smoothstep(0.06, -0.01, d.y);
