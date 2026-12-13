@@ -459,7 +459,9 @@ function frame() {
   const tilt = Math.cos(player.bob * 0.5) * 0.006 * Math.min(1, spd);
   // the step up to the terrace is a step, not a lift
   player.visY += (player.y - player.visY) * (1 - Math.exp(-12 * dt));
-  camera.position.set(player.x, player.visY + EYE + bobY, player.z);
+  // the breath you take when you stand still
+  const breath = Math.sin(t * 1.7) * 0.0045 * (1 - Math.min(1, spd));
+  camera.position.set(player.x, player.visY + EYE + bobY + breath, player.z);
   camera.rotation.set(player.pitch, player.yaw, tilt);
 
   requestAnimationFrame(frame);
