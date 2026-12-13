@@ -1,0 +1,65 @@
+# Night Cafe — painted still
+
+A scene-only reconstruction test for the 'cafe terrace at night' moment of starrynightrider.com.
+No gameplay. No 3D model files. The sky is a painting made offline; every other surface is painted by a shader.
+
+## Run
+
+```bash
+cd output/night-cafe-still
+python3 -m http.server 8123     # then open http://127.0.0.1:8123/
+```
+
+Camera override: `?cam=x,y,z,tx,ty,tz&fov=52`
+
+## The sky is baked, not shaded
+
+`tools/paint_sky.py` paints a view-aligned canvas (200 x 72 degrees, 3000x1100):
+
+- a flow field from three whorls plus a wind, laid down as ~53,000 tapered, bowed strokes
+  in four passes (120-210 px down to 16-34 px), colours from a measured ultramarine-to-cream ramp
+- twelve stars, each a hot heart, a soft halo and rings of short dashes
+- the crescent, with its own rings of paint
+
+It takes ~2 s and is deterministic (seed 11). Re-bake with:
+
+```bash
+python3 tools/paint_sky.py src/sky_paint.png
+```
+
+The dome shader (`sky.frag`) maps view direction to that canvas, rotated to the camera
+(`uAz0`) so the whorls and moon land where the composition wants them. Because the canvas
+is a view window rather than a full sphere, its edges fade to dark; rotate far enough and
+you leave the painted patch — the price of getting stroke density right at 1600 px.
+
+## The town is painted by the shader
+
+`paint.frag` maps world position to a surface frame, lays three grids of tapered dabs
+(46 / 19 / 5.5 cm cells, a directional angle per material), lights them with four warm point
+lights plus a cold moon, and adds a screen-derivative bump so each stroke catches the lamp.
+`post.glsl` grades it (exposure, ACES, cool shadows / warm highlights, vignette, grain) and
+`bloom.glsl` pulls the lights out, blurs them twice and lays them back.
+
+## Honest score
+
+Whole view: ~75%. The night reads, the terrace glows, the sky has his hand in it.
+Close up: ~45%. The wall strokes are still chips rather than brush marks; the diners are shapes.
+
+Next three moves, in order of return:
+1. wall strokes: longer, fewer, with real bow and end-taper, and a warmer bounce at the base
+2. figures: silhouette heads and shoulders rather than boxes, seated at the right height
+3. the awning: soften its edge, add the scalloped valance as one strip, let the lamps pool on it
+## The merged page (index.html)
+
+One page now holds both: the cafe terrace at night, and a sky whose paint moves.
+
+- `src/sky_flow.png` stores the stroke direction (double angle in R/G) and how sure it is (B).
+- `src/shaders/sky_live.frag.glsl` samples the painted sky twice, sliding each copy along its
+  own strokes and cross-fading between them, so the whole sky breathes without moving.
+- About 1.4 s after load, `uAlive` goes 0 -> 1 over 5 s: the still canvas comes alive.
+
+`ceiling.html` is the same technique seen from indoors: a room with a round opening to the sky.
+
+```bash
+python3 -m http.server 8123     # http://127.0.0.1:8123/
+```
