@@ -63,3 +63,20 @@ One page now holds both: the cafe terrace at night, and a sky whose paint moves.
 ```bash
 python3 -m http.server 8123     # http://127.0.0.1:8123/
 ```
+## Walking (index.html)
+
+Click the canvas to lock the pointer, then:
+
+| key | what it does |
+|---|---|
+| click | take the mouse; Esc lets go |
+| W A S D | walk (1.55 m/s) |
+| Shift | run (3.4 m/s) |
+| Space | jump (1.7 m eye height, 9.8 m/s gravity) |
+| mouse | look (yaw + pitch, clamped) |
+
+You stand 1.66 m off the ground, the camera bobs and tilts a little while you walk,
+the terrace is a 0.26 m step you can walk up, and the cafe wall, houses, awning posts
+and tables are solid. The sky is fixed to the world, so turning your head does not drag it.
+
+`?go=KeyW:2000` holds a key down for N ms on load (handy for headless tests).
