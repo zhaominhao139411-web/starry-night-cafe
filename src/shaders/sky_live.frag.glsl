@@ -8,6 +8,12 @@ uniform float uAz0;
 uniform float uAzSpan;
 uniform float uElTop;
 uniform float uAmp;
+uniform sampler2D tPhoto;
+uniform vec3 uPC;
+uniform vec3 uPR;
+uniform vec3 uPU;
+uniform vec2 uPTan;
+uniform float uPhotoOn;
 
 float hash21(vec2 p){
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -42,10 +48,24 @@ void main(){
   vec3 c1 = paintAt(uv - dir * amp * (p1 - 0.5) * 2.0);
   vec3 c = mix(c1, c0, 1.0 - abs(2.0 * p0 - 1.0));
 
+  // his own sky, hung in front of everything: a plane of paint fixed in the world
+  float photo = 0.0;
+  vec3 pc = vec3(0.0);
+  float zz = dot(d, uPC);
+  if (zz > 0.06) {
+    vec2 q = vec2(dot(d, uPR), dot(d, uPU)) / zz;
+    vec2 uv = vec2(0.5 + q.x / (2.0 * uPTan.x), 0.5 + q.y / (2.0 * uPTan.y));
+    float e = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x)
+            * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.80, uv.y);
+    pc = texture2D(tPhoto, vec2(uv.x, 1.0 - uv.y)).rgb;
+    photo = e * uPhotoOn;
+  }
+  c = mix(c, pc, photo);
+
   // night: deep ground, pale strokes keep their heat
-  c = pow(c, vec3(1.24)) * 0.40;
+  c = pow(c, vec3(1.24)) * mix(0.40, 0.50, photo);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c += c * smoothstep(0.34, 0.88, l) * 0.28;
+  c += c * smoothstep(0.34, 0.88, l) * mix(0.28, 0.06, photo);
 
   // the two ends of the sky are the same place: let them melt into one another
   float seam = smoothstep(0.975, 1.0, abs(u - 0.5) * 2.0);
