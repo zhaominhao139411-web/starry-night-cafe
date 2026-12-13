@@ -67,18 +67,29 @@ void main(){
   // far away the whole canvas is one cloth of paint: big strokes carry it, then finer ones take over
   float w1 = smoothstep(3.5, 13.0, dist);
   float w2 = smoothstep(1.4, 5.5, dist) * (1.0 - smoothstep(10.0, 24.0, dist));
-  vec3 under = base * 0.66;
+  vec3 under = (uKind < 0.5) ? base * 0.30 : base * 0.66;
   vec3 col = under;
   float hgt = 0.0;
   for (int i = 0; i < 3; i++){
     float sm = (uKind > 0.5 && uKind < 1.5) ? 1.45 : 1.0;
     float s = ((i == 0) ? (0.46 * uScale) : ((i == 1) ? (0.19 * uScale) : (0.055 * uScale))) * sm;
     float cover = (i == 0) ? w1 : ((i == 1) ? max(w2, 0.30) : 1.0);
+    if (uKind < 0.5) {
+      cover = (i == 0) ? w1 * 0.10 : ((i == 1) ? max(w2, 0.60) : 1.0);
+    }
     float seed = float(i) * 19.0 + uKind * 3.0;
     float relief, along;
-    float m = dab(uv / s + seed, 4.8, 0.36, ang, seed, relief, along);
+    float dl = (uKind < 0.5) ? 1.45 : 4.8;
+    float dw = (uKind < 0.5) ? 1.00 : 0.36;
+    float m = dab(uv / s + seed, dl, dw, ang, seed, relief, along);
     vec3 sc = base * (0.94 + 0.11 * hash21(floor(uv / s) + float(i) * 17.0));
     sc *= 0.93 + 0.20 * relief;
+    if (uKind < 0.5) {
+      // every stone a colour the lamps can find, and wet enough to catch them
+      float hsh = hash21(floor(uv / s) + float(i) * 17.0);
+      sc *= mix(vec3(1.0), vec3(1.30, 1.08, 0.82), hsh);
+      sc *= mix(vec3(0.45, 0.52, 0.78), vec3(1.06), smoothstep(0.10, 0.80, relief));
+    }
     sc += vec3(0.055, 0.045, 0.020) * smoothstep(0.60, 1.0, relief);
     col = mix(col, sc, clamp(m * cover, 0.0, 1.0));
     hgt += m * cover * (1.0 - float(i) * 0.22);
