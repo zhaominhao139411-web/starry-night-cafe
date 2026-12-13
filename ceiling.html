@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Starry ceiling — the sky of the Night Cafe, alive</title>
+<style>
+html,body{margin:0;height:100%;background:#04050a;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+#tag{position:fixed;left:16px;bottom:14px;color:#c9c2a8;font:12px/1.5 ui-rounded,-apple-system,system-ui;opacity:.55;letter-spacing:.08em;text-transform:uppercase}
+#back{position:fixed;right:18px;bottom:14px;color:#c9c2a8;font:12px/1.5 ui-rounded,-apple-system,system-ui;opacity:.5;letter-spacing:.06em;text-decoration:none}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tag">starry ceiling · strokes creeping along their own flow</div>
+<a id="back" href="./index.html">the cafe &rarr;</a>
+<script type="module" src="./src/ceiling.js"></script>
+</body>
+</html>
