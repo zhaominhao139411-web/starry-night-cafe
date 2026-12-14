@@ -10,7 +10,8 @@ cd output/night-cafe-still
 python3 -m http.server 8123     # then open http://127.0.0.1:8123/
 ```
 
-Camera override: `?cam=x,y,z,tx,ty,tz&fov=52`
+Camera override: `?cam=x,y,z,tx,ty,tz&fov=52`, and `?mt=0.075` sets the moon's size
+(`?mt=0` takes it away; anything above 0.075 makes it bigger).
 
 ## The sky is baked, not shaded
 
@@ -111,7 +112,21 @@ amplitude scaled by the flow's coherence. It starts when `uAlive` rises, ~1.4 s 
 ## Our sky, his moon
 
 The sky is the one painted offline by `tools/paint_sky.py` (baked with `NO_MOON=1`,
-so no moon of ours is in it). The moon alone is cut from the painting: `src/moon.png`
-is a 160 px crop round it with a radial alpha, pasted on the dome as a small plane
-fixed in the world (`uMC/uMR/uMU/uMTan` in `sky_live.frag`), so it keeps his crescent
-and its rings while everything else stays ours.
+so no moon of ours is in it). The moon alone is cut from the painting and pasted on the
+dome as a small plane fixed in the world (`uMC/uMR/uMU/uMTan` in `sky_live.frag`), so
+it keeps his crescent and its rings while everything else stays ours.
+
+`tools/make_moon.py` makes `src/moon.png`: the disc and its ring, cropped tight
+(132 px of the painting, upscaled to 512), with a radial alpha that is solid in the
+middle and gone at the rim. The moon runs off the picture's top-right corner, so what
+had to be clamped there is faded over 20 px and never shows as a cut; the shader fades
+the patch well inside its own border for the same reason. Re-bake with:
+
+```bash
+python3 tools/make_moon.py src/moon.png
+```
+
+`uMTan` is the moon's tangent radius, the same on both axes so it cannot be squashed;
+0.075 puts it at about 110 px on a 1400 px wide window. The picture follows the window
+size, and a tall window opens the vertical angle (up to 100 degrees) so a phone still
+sees the terrace and the moon in one frame.
