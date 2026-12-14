@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 
-const W = 1600, H = 1200;
+// the picture is the window: one pixel of paint per pixel of screen, up to a cap,
+// so a phone and a wide monitor both see the same shapes, just narrower or wider
+function viewSize() {
+  const w = Math.max(320, Math.round(window.innerWidth || 1600));
+  const h = Math.max(240, Math.round(window.innerHeight || 1200));
+  const s = Math.min(1, Math.sqrt(2.6e6 / (w * h)));
+  return [Math.max(2, Math.round(w * s)), Math.max(2, Math.round(h * s))];
+}
+let [W, H] = viewSize();
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
@@ -11,7 +19,15 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 const scene = new THREE.Scene();
 const EYE = 1.66;
 const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true, visY: 0, stepDist: 0, dip: 0, prevSpd: 0 };
-const camera = new THREE.PerspectiveCamera(72, W / H, 0.05, 400);
+// a narrow window would cut the terrace in half, so hold the width of the view:
+// the vertical angle opens up as the window gets taller, never past 100 degrees
+function baseFov() {
+  const a = W / H;
+  const v = 2 * Math.atan(Math.tan((36 * Math.PI) / 180) * (4 / 3) / a) * (180 / Math.PI);
+  return Math.min(100, Math.max(72, v));
+}
+let BASE_FOV = baseFov();
+const camera = new THREE.PerspectiveCamera(BASE_FOV, W / H, 0.05, 400);
 camera.rotation.order = 'YXZ';
 
 const q = new URLSearchParams(location.search);
@@ -23,8 +39,11 @@ if (q.has('cam')) {
   player.yaw = Math.atan2(-dx, -dz);
   player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
 }
-if (q.has('fov')) camera.fov = Number(q.get('fov'));
+if (q.has('fov')) { BASE_FOV = Number(q.get('fov')); camera.fov = BASE_FOV; }
 camera.updateProjectionMatrix();
+// a tall window sees less of the street, so lean the opening view a little to keep
+// the moon and the corner of the awning in the same frame
+if (!q.has('cam') && W / H < 1.0) player.yaw -= 0.10;
 camera.position.set(player.x, player.y + EYE, player.z);
 camera.rotation.set(player.pitch, player.yaw, 0);
 
@@ -85,12 +104,21 @@ skyFlow.wrapS = THREE.RepeatWrapping;
 skyFlow.wrapT = THREE.ClampToEdgeWrapping;
 skyFlow.anisotropy = 4;
 
-const skyMoon = await new Promise(function (res, rej) {
-  new THREE.TextureLoader().load(assetUrl('./src/moon.png'), res, undefined, rej);
-});
-skyMoon.colorSpace = THREE.SRGBColorSpace;
-skyMoon.flipY = false;
-skyMoon.anisotropy = 8;
+let skyMoon;
+let moonLoaded = true;
+try {
+  skyMoon = await new Promise(function (res, rej) {
+    new THREE.TextureLoader().load(assetUrl('./src/moon.png'), res, undefined, rej);
+  });
+  skyMoon.colorSpace = THREE.SRGBColorSpace;
+  skyMoon.flipY = false;
+  skyMoon.anisotropy = 8;
+} catch (e) {
+  // no moon is better than a black screen: an empty stand-in keeps the rest drawing
+  moonLoaded = false;
+  skyMoon = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  skyMoon.needsUpdate = true;
+}
 
 function paint(kind, a, b, o) {
   o = o || {};
@@ -377,8 +405,8 @@ const sky = new THREE.Mesh(
     uMC: { value: new THREE.Vector3(0, 0, -1) },
     uMR: { value: new THREE.Vector3(1, 0, 0) },
     uMU: { value: new THREE.Vector3(0, 1, 0) },
-    uMTan: { value: new THREE.Vector2(0.30, 0.30) },
-    uMoonOn: { value: 1.0 },
+    uMTan: { value: new THREE.Vector2(0.075, 0.075) },
+    uMoonOn: { value: moonLoaded ? 1.0 : 0.0 },
   } })
 );
 const viewDir = new THREE.Vector3();
@@ -399,6 +427,12 @@ sky.material.uniforms.uAz0.value = Math.atan2(viewDir.z, viewDir.x) + 0.90;
   sky.material.uniforms.uMR.value.copy(pr);
   sky.material.uniforms.uMU.value.copy(pu);
 }
+if (q.has('mt')) {
+  // ?mt=0.09 — the moon's tangent radius, equal on both axes; 0 takes the moon away
+  const mt = Number(q.get('mt')) || 0;
+  sky.material.uniforms.uMTan.value.set(mt, mt);
+  if (!(mt > 0)) sky.material.uniforms.uMoonOn.value = 0.0;
+}
 sky.renderOrder = -1;
 scene.add(sky);
 
@@ -415,7 +449,7 @@ const postMat = new THREE.ShaderMaterial({
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
 
 // bloom: pull the lights out, blur them twice, lay them back over the picture
-const BW = W >> 2, BH = H >> 2;
+let BW = W >> 2, BH = H >> 2;
 const rtB = new THREE.WebGLRenderTarget(BW, BH, { type: THREE.HalfFloatType });
 const rtC = new THREE.WebGLRenderTarget(BW, BH, { type: THREE.HalfFloatType });
 const bloomScene = new THREE.Scene();
@@ -435,6 +469,23 @@ const blurMat = new THREE.ShaderMaterial({
 const bloomQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brightMat);
 bloomScene.add(bloomQuad);
 postMat.uniforms.tBloom.value = rtB.texture;
+
+// turn the phone, drag the window: the paint keeps its proportions
+function resize() {
+  const [w, h] = viewSize();
+  if (w === W && h === H) return;
+  W = w; H = h;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  if (!q.has('fov')) BASE_FOV = baseFov();
+  camera.updateProjectionMatrix();
+  rt.setSize(W, H);
+  BW = Math.max(1, W >> 2); BH = Math.max(1, H >> 2);
+  rtB.setSize(BW, BH);
+  rtC.setSize(BW, BH);
+}
+addEventListener('resize', resize);
+addEventListener('orientationchange', resize);
 
 const clock = new THREE.Clock();
 let lastT = 0;
@@ -762,7 +813,7 @@ function frame() {
   // the breath you take when you stand still
   const breath = Math.sin(t * 1.7) * 0.0045 * (1 - Math.min(1, spd));
   // running opens the view a little; stopping settles you down onto your heels
-  const targetFov = (running && spd > 2.0) ? 78 : 72;
+  const targetFov = (running && spd > 2.0) ? BASE_FOV + 6 : BASE_FOV;
   camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
   camera.updateProjectionMatrix();
   if (player.prevSpd > 1.1 && spd < 0.25) player.dip = 0.045;
