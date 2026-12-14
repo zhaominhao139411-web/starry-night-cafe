@@ -99,3 +99,12 @@ The room inside has a floor, ceiling, three walls, a bar with bottles, a lit bac
 a lamp, two tables and chairs, and its own two lights.
 
 On a phone: drag to look, the bottom-left stick to walk, the bottom-right button to jump.
+## The painting moves
+
+`tools/make_flow.py` reads `src/sky_photo.jpg` and writes `src/sky_photo_flow.png`
+(structure tensor: R/G carry the stroke direction doubled, B how sure it is).
+`sky_live.frag` samples the painting twice, sliding each copy along its own strokes
+and cross-fading between them (the same two-phase advection the town sky uses),
+amplitude scaled by the flow's coherence. It starts when `uAlive` rises, ~1.4 s after load.
+
+`?t0=6` offsets the sky clock (handy for comparing two frames).
