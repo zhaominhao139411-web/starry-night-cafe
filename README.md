@@ -80,3 +80,22 @@ the terrace is a 0.26 m step you can walk up, and the cafe wall, houses, awning 
 and tables are solid. The sky is fixed to the world, so turning your head does not drag it.
 
 `?go=KeyW:2000` holds a key down for N ms on load (handy for headless tests).
+## Walking, hearing, going inside
+
+| | |
+|---|---|
+| click | take the mouse (and start the sound) |
+| W A S D | walk 1.55 m/s, Shift to run 3.4 m/s |
+| Space | jump, 9.8 m/s gravity |
+| door at the left of the terrace | open: walk through into the room |
+
+Footsteps are synthesised in Web Audio, no sample files: a band-passed noise burst per stride
+(0.74 m walking, 0.98 m running) plus a high-passed splash on the wet cobbles, through a
+procedural convolution reverb (1.15 s of decaying noise) so the street answers you.
+
+Running widens the view from 72 to 78 degrees; stopping sinks the camera 4.5 cm and lets it rise.
+
+The room inside has a floor, ceiling, three walls, a bar with bottles, a lit back window,
+a lamp, two tables and chairs, and its own two lights.
+
+On a phone: drag to look, the bottom-left stick to walk, the bottom-right button to jump.
