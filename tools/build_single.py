@@ -15,7 +15,7 @@ def main():
         shaders['./src/shaders/' + name] = (ROOT / 'src' / 'shaders' / name).read_text()
 
     assets = {}
-    for name in ('sky_paint.png', 'sky_flow.png', 'sky_photo.jpg'):
+    for name in ('sky_paint.png', 'sky_flow.png', 'moon.png'):
         raw = (ROOT / 'src' / name).read_bytes()
         assets['./src/' + name] = 'data:image/png;base64,' + base64.b64encode(raw).decode()
 
