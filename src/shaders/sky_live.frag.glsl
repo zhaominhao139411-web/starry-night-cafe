@@ -9,6 +9,7 @@ uniform float uAzSpan;
 uniform float uElTop;
 uniform float uAmp;
 uniform sampler2D tPhoto;
+uniform sampler2D tPhotoFlow;
 uniform vec3 uPC;
 uniform vec3 uPR;
 uniform vec3 uPU;
@@ -57,7 +58,17 @@ void main(){
     vec2 uv = vec2(0.5 + q.x / (2.0 * uPTan.x), 0.5 + q.y / (2.0 * uPTan.y));
     float e = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x)
             * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.80, uv.y);
-    pc = texture2D(tPhoto, vec2(uv.x, 1.0 - uv.y)).rgb;
+    vec2 tuv = vec2(uv.x, 1.0 - uv.y);
+    // his strokes creep along their own direction, exactly as the town sky does
+    vec3 f = texture2D(tPhotoFlow, tuv).rgb;
+    float th = 0.5 * atan(f.g * 2.0 - 1.0, f.r * 2.0 - 1.0);
+    vec2 dr = vec2(cos(th), sin(th)) * vec2(1.0, 2048.0 / 900.0);
+    float ph = uTime * 0.085 + vnoise(tuv * 6.0);
+    float q0 = fract(ph), q1 = fract(ph + 0.5);
+    float ampp = 0.0075 * (0.25 + 0.75 * f.b) * uAlive;
+    vec3 p0c = texture2D(tPhoto, clamp(tuv - dr * ampp * (q0 - 0.5) * 2.0, vec2(0.001), vec2(0.999))).rgb;
+    vec3 p1c = texture2D(tPhoto, clamp(tuv - dr * ampp * (q1 - 0.5) * 2.0, vec2(0.001), vec2(0.999))).rgb;
+    pc = mix(p1c, p0c, 1.0 - abs(2.0 * q0 - 1.0));
     photo = e * uPhotoOn;
   }
   c = mix(c, pc, photo);
