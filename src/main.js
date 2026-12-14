@@ -10,7 +10,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 const scene = new THREE.Scene();
 const EYE = 1.66;
-const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true, visY: 0 };
+const player = { x: 4.9, y: 0, z: 7.4, vx: 0, vz: 0, vy: 0, yaw: 0.76, pitch: 0.06, bob: 0, onGround: true, visY: 0, stepDist: 0, dip: 0, prevSpd: 0 };
 const camera = new THREE.PerspectiveCamera(72, W / H, 0.05, 400);
 camera.rotation.order = 'YXZ';
 
@@ -32,6 +32,8 @@ const LIGHTS = [
   { p: [-1.6, 3.05, 1.35], c: 0xffa03a, i: 4.0 },
   { p: [-3.4, 5.20, 0.65], c: 0xff9a34, i: 2.2 },
   { p: [-3.2, 0.50, 2.60], c: 0xff9838, i: 6.0 },
+  { p: [-3.3, 2.45, -2.55], c: 0xffb862, i: 4.2 },
+  { p: [-3.0, 1.85, -4.55], c: 0xff8f3a, i: 2.4 },
 ];
 
 const shared = {
@@ -145,7 +147,15 @@ function plane(w, h, mat, x, y, z, rx, ry) {
 // street, terrace, café
 plane(120, 120, M.cobble, 0, 0, 0, -Math.PI / 2);
 box(10.2, 0.26, 2.7, M.stone, -3.0, 0.13, 1.35);
-box(10.2, 4.9, 0.7, M.stucco, -3.0, 2.45, -0.35);
+// the wall, with a door in it that you can walk through
+box(1.05, 4.90, 0.70, M.stucco, -7.575, 2.45, -0.35);
+box(7.65, 4.90, 0.70, M.stucco, -1.725, 2.45, -0.35);
+box(1.50, 2.15, 0.70, M.stucco, -6.30, 3.83, -0.35);
+// door frame and the leaf standing open
+box(0.10, 2.80, 0.16, M.wood, -7.02, 1.40, -0.02);
+box(0.10, 2.80, 0.16, M.wood, -5.58, 1.40, -0.02);
+box(1.54, 0.12, 0.16, M.wood, -6.30, 2.80, -0.02);
+box(0.06, 2.62, 1.05, M.wood, -7.00, 1.34, -0.85, 0, 0.62);
 box(10.8, 0.34, 0.95, M.stone, -3.0, 4.95, -0.35);
 box(10.4, 0.14, 0.86, M.stone, -3.0, 4.52, -0.32);
 box(10.4, 0.34, 0.84, M.stone, -3.0, 0.22, -0.31);
@@ -184,10 +194,45 @@ function opening(x, y, w, h, gm) {
   box(0.05, h, 0.1, M.wood, x, y, 0.07);
   box(w, 0.05, 0.1, M.wood, x, y + h * 0.12, 0.07);
 }
-opening(-6.4, 1.45, 1.15, 2.55, M.glass2);
+// (the door opening is left open: you walk through it)
 opening(-3.9, 1.95, 1.85, 1.45, M.glass);
 opening(-1.4, 1.95, 1.35, 1.45, M.glass2);
 opening(0.9, 2.05, 0.9, 1.2, M.glass3);
+
+// ---- the room inside: floor, ceiling, three walls, a bar, a lamp
+box(9.4, 0.10, 4.9, M.stone, -3.0, 0.05, -2.65);
+box(9.4, 0.12, 4.9, M.dark, -3.0, 3.06, -2.65);
+box(9.4, 3.10, 0.30, M.stucco, -3.0, 1.55, -5.10);
+box(0.30, 3.10, 4.9, M.stucco, -7.75, 1.55, -2.65);
+box(0.30, 3.10, 4.9, M.stucco, 1.75, 1.55, -2.65);
+// the bar
+box(4.8, 1.05, 0.60, M.wood, -3.0, 0.55, -4.55);
+box(4.9, 0.10, 0.70, M.stone, -3.0, 1.10, -4.53);
+box(0.55, 0.75, 0.50, M.wood, -5.7, 0.38, -4.55);
+// a window at the back, and a lamp over the bar
+plane(1.55, 1.05, M.glass3, -3.0, 2.05, -4.92);
+box(1.75, 0.10, 0.12, M.wood, -3.0, 2.62, -4.96);
+box(1.75, 0.10, 0.12, M.wood, -3.0, 1.48, -4.96);
+// shelves and bottles behind the bar
+box(4.2, 0.06, 0.34, M.wood, -3.0, 1.62, -4.92);
+box(4.2, 0.06, 0.34, M.wood, -3.0, 2.04, -4.92);
+for (let i = 0; i < 11; i++) {
+  const bx = -4.9 + i * 0.38;
+  const bh = 0.16 + ((i * 7) % 5) * 0.035;
+  box(0.09, bh, 0.09, i % 3 === 0 ? M.glass3 : M.wood, bx, 1.68 + bh / 2, -4.90);
+}
+// a mirror behind the bar, catching the room
+plane(1.9, 0.9, M.wood, -3.4, 2.55, -4.94);
+box(0.26, 0.30, 0.26, M.glass, -3.3, 2.52, -2.55);
+box(0.32, 0.05, 0.32, M.iron, -3.3, 2.70, -2.55);
+box(0.03, 0.75, 0.03, M.iron, -3.3, 2.95, -2.55);
+// a couple of tables indoors
+table(-5.5, -2.1);
+table(-2.2, -2.2);
+chair(-5.5, -1.55, 0);
+chair(-5.5, -2.65, Math.PI);
+chair(-2.2, -1.65, 0);
+chair(-2.2, -2.75, Math.PI);
 
 // tables and chairs
 function table(x, z) {
@@ -207,11 +252,10 @@ function chair(x, z, ry) {
   box(0.40, 0.10, 0.035, M.wood, x, 0.90, z - dz, 0, ry);
   box(0.40, 0.06, 0.035, M.wood, x, 0.72, z - dz, 0, ry);
 }
-const TABLES = [[-7.2, 1.25], [-5.2, 1.25], [-3.2, 1.25], [-1.2, 1.25], [0.8, 1.25]];
+const TABLES = [[-7.6, 1.25], [-5.2, 1.25], [-3.2, 1.25], [-1.2, 1.25], [0.8, 1.25]];
 TABLES.forEach(function (p) {
   table(p[0], p[1]);
-  chair(p[0] - 0.30, p[1] + 0.66, 0);
-  chair(p[0] + 0.30, p[1] + 0.66, 0);
+  if (p[0] > -7.3) { chair(p[0] - 0.30, p[1] + 0.66, 0); chair(p[0] + 0.30, p[1] + 0.66, 0); }
   chair(p[0] - 0.30, p[1] - 0.62, Math.PI);
   chair(p[0] + 0.30, p[1] - 0.62, Math.PI);
 });
@@ -394,21 +438,46 @@ postMat.uniforms.tBloom.value = rtB.texture;
 const clock = new THREE.Clock();
 let lastT = 0;
 
-// ---- what you can walk into
+// ---- what you can walk into: walls as boxes, furniture as circles
 const solids = [
-  { x0: -8.15, x1: 2.15, z0: -0.80, z1: 0.05 },
+  // the cafe wall, split round the doorway (x -7.0 .. -5.8 is open)
+  { x0: -8.12, x1: -7.05, z0: -0.78, z1: 0.04 },
+  { x0: -5.55, x1: 2.12, z0: -0.78, z1: 0.04 },
+  // the room inside
+  { x0: -7.90, x1: -7.55, z0: -5.10, z1: -0.20 },
+  { x0: 1.55, x1: 1.90, z0: -5.10, z1: -0.20 },
+  { x0: -7.90, x1: 1.90, z0: -5.28, z1: -4.95 },
+  { x0: -5.45, x1: -0.55, z0: -4.88, z1: -4.22 },
+  // the town
   { x0: -16.1, x1: -9.55, z0: -3.0, z1: 4.2 },
   { x0: -22.3, x1: -16.2, z0: -5.4, z1: 1.1 },
   { x0: -19.6, x1: -14.4, z0: 4.4, z1: 9.6 },
-  { x0: -8.45, x1: -7.95, z0: 2.40, z1: 2.95 },
-  { x0: 1.35, x1: 1.9, z0: 2.40, z1: 2.95 },
+];
+const rounds = [
+  { x: -8.05, z: 2.70, r: 0.10 },
+  { x: 1.62, z: 2.70, r: 0.10 },
+  { x: -8.40, z: 2.55, r: 0.42 },
+  { x: 1.90, z: 2.55, r: 0.42 },
 ];
 TABLES.forEach(function (t) {
-  solids.push({ x0: t[0] - 0.52, x1: t[0] + 0.52, z0: t[1] - 0.52, z1: t[1] + 0.52 });
+  rounds.push({ x: t[0], z: t[1], r: 0.50 });
+  if (t[0] > -7.3) {
+    rounds.push({ x: t[0] - 0.30, z: t[1] + 0.66, r: 0.23 });
+    rounds.push({ x: t[0] + 0.30, z: t[1] + 0.66, r: 0.23 });
+  }
+  rounds.push({ x: t[0] - 0.30, z: t[1] - 0.62, r: 0.23 });
+  rounds.push({ x: t[0] + 0.30, z: t[1] - 0.62, r: 0.23 });
 });
+rounds.push({ x: -5.5, z: -2.1, r: 0.50 });
+rounds.push({ x: -5.5, z: -1.55, r: 0.23 });
+rounds.push({ x: -5.5, z: -2.65, r: 0.23 });
+rounds.push({ x: -2.2, z: -2.2, r: 0.50 });
+rounds.push({ x: -2.2, z: -1.65, r: 0.23 });
+rounds.push({ x: -2.2, z: -2.75, r: 0.23 });
 const TERRACE = { x0: -8.2, x1: 2.2, z0: -0.25, z1: 2.75 };
 
 function groundAt(x, z) {
+  if (x > -7.7 && x < 1.7 && z < -0.15 && z > -5.05) return 0.10;
   if (x > TERRACE.x0 && x < TERRACE.x1 && z > TERRACE.z0 && z < TERRACE.z1) return 0.26;
   return 0.0;
 }
@@ -425,6 +494,82 @@ function pushOut(p, r) {
       else p.z = s.z0 - r;
     }
   }
+  for (let i = 0; i < rounds.length; i++) {
+    const c = rounds[i];
+    const dx = p.x - c.x, dz = p.z - c.z;
+    const d = Math.hypot(dx, dz);
+    const min = c.r + r;
+    if (d < min && d > 1e-4) {
+      p.x = c.x + (dx / d) * min;
+      p.z = c.z + (dz / d) * min;
+    }
+  }
+}
+
+// ---- sound, made here: no audio files
+const SND = { ctx: null, master: null, noise: null };
+function initAudio() {
+  if (SND.ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = new AC();
+  const master = ctx.createGain();
+  master.gain.value = 0.55;
+  const conv = ctx.createConvolver();
+  const n = Math.floor(ctx.sampleRate * 1.15);
+  const ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.4);
+  }
+  conv.buffer = ir;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.55;
+  master.connect(ctx.destination);
+  master.connect(conv);
+  conv.connect(wet);
+  wet.connect(ctx.destination);
+  const nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.4), ctx.sampleRate);
+  const nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  SND.ctx = ctx; SND.master = master; SND.noise = nb;
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+function footstep(strength, wetGround) {
+  const ctx = SND.ctx;
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = SND.noise;
+  src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 230 + Math.random() * 170;
+  bp.Q.value = 1.1;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1500 + Math.random() * 700;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5 * strength, t + 0.007);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
+  src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(SND.master);
+  src.start(t); src.stop(t + 0.22);
+  if (wetGround) {
+    const s2 = ctx.createBufferSource();
+    s2.buffer = SND.noise;
+    s2.playbackRate.value = 1.5;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1900;
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, t + 0.012);
+    g2.gain.exponentialRampToValueAtTime(0.10 * strength, t + 0.04);
+    g2.gain.exponentialRampToValueAtTime(0.0006, t + 0.26);
+    s2.connect(hp); hp.connect(g2); g2.connect(SND.master);
+    s2.start(t + 0.012); s2.stop(t + 0.32);
+  }
 }
 
 // ---- keys, and the mouse
@@ -436,10 +581,16 @@ addEventListener('keydown', function (e) {
 addEventListener('keyup', function (e) { keys[e.code] = false; });
 addEventListener('blur', function () { for (const k in keys) keys[k] = false; });
 
-canvas.addEventListener('click', function () { if (canvas.requestPointerLock) canvas.requestPointerLock(); });
+const isTouch = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+const touchInput = { x: 0, z: 0, active: false };
+canvas.addEventListener('click', function () {
+  initAudio();
+  if (!isTouch && canvas.requestPointerLock) canvas.requestPointerLock();
+});
 const hint = document.createElement('div');
-hint.textContent = 'click to walk · W A S D · mouse to look · shift to run · space to jump · esc to let go';
+hint.textContent = isTouch ? '拖屏幕看 · 左下摇杆走 · 右下按钮跳' : 'click to walk · W A S D · mouse to look · shift to run · space to jump · esc to let go';
 hint.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);color:#e9e2cb;font:12px/1.6 ui-rounded,-apple-system,system-ui;opacity:1;transition:opacity .5s;letter-spacing:.06em;background:#0a0d18cc;padding:8px 14px;border-radius:999px;border:1px solid #ffffff1a;pointer-events:none;white-space:nowrap;z-index:9';
+if (isTouch) hint.style.bottom = '178px';
 document.body.appendChild(hint);
 document.addEventListener('pointerlockchange', function () {
   hint.style.opacity = document.pointerLockElement === canvas ? '0' : '1';
@@ -451,13 +602,78 @@ document.addEventListener('mousemove', function (e) {
   player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
 });
 
+// ---- on a phone: a thumb looks, a thumb walks, a thumb leaps
+if (isTouch) {
+  const pad = document.createElement('div');
+  pad.style.cssText = 'position:fixed;left:20px;bottom:22px;width:134px;height:134px;border-radius:50%;background:#0a0d18a6;border:1px solid #ffffff24;touch-action:none;z-index:10';
+  const knob = document.createElement('div');
+  knob.style.cssText = 'position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#e9e2cbcc;box-shadow:0 2px 12px #0009;transition:transform .06s';
+  pad.appendChild(knob);
+  document.body.appendChild(pad);
+  let joyId = null, cx = 0, cy = 0;
+  const MAX = 42;
+  function setKnob(dx, dy) { knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'; }
+  function onMove(e) {
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > MAX) { dx = dx / d * MAX; dy = dy / d * MAX; }
+    setKnob(dx, dy);
+    touchInput.x = dx / MAX;
+    touchInput.z = -dy / MAX;
+    touchInput.active = true;
+  }
+  pad.addEventListener('pointerdown', function (e) {
+    initAudio();
+    joyId = e.pointerId;
+    pad.setPointerCapture(joyId);
+    const r = pad.getBoundingClientRect();
+    cx = r.left + r.width / 2;
+    cy = r.top + r.height / 2;
+    onMove(e);
+  });
+  pad.addEventListener('pointermove', function (e) { if (e.pointerId === joyId) onMove(e); });
+  function joyEnd(e) {
+    if (e.pointerId !== joyId) return;
+    joyId = null;
+    setKnob(0, 0);
+    touchInput.x = 0; touchInput.z = 0; touchInput.active = false;
+  }
+  pad.addEventListener('pointerup', joyEnd);
+  pad.addEventListener('pointercancel', joyEnd);
+
+  const jump = document.createElement('button');
+  jump.textContent = '↑';
+  jump.style.cssText = 'position:fixed;right:24px;bottom:28px;width:78px;height:78px;border-radius:50%;border:1px solid #ffffff24;background:#0a0d18a6;color:#e9e2cb;font:26px/1 ui-rounded;z-index:10;touch-action:none';
+  document.body.appendChild(jump);
+  jump.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    initAudio();
+    if (player.onGround) { player.vy = 4.1; player.onGround = false; }
+  });
+
+  let lookId = null, lookX = 0, lookY = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') return;
+    lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== lookId) return;
+    player.yaw -= (e.clientX - lookX) * 0.006;
+    player.pitch -= (e.clientY - lookY) * 0.006;
+    player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
+    lookX = e.clientX; lookY = e.clientY;
+  });
+  function lookEnd(e) { if (e.pointerId === lookId) lookId = null; }
+  canvas.addEventListener('pointerup', lookEnd);
+  canvas.addEventListener('pointercancel', lookEnd);
+}
+
 // a small dev hook: ?go=KeyW:1800 holds a key for that many ms (for testing on a headless run)
+const forced = { code: null, until: 0 };
 if (q.has('go')) {
   const parts = q.get('go').split(':');
-  const code = parts[0] || 'KeyW';
-  const ms = Number(parts[1] || 1500);
-  keys[code] = true;
-  setTimeout(function () { keys[code] = false; }, ms);
+  forced.code = parts[0] || 'KeyW';
+  forced.until = performance.now() + Number(parts[1] || 1500);
 }
 
 let frames = 0;
@@ -488,19 +704,27 @@ function frame() {
   renderer.render(postScene, postCam);
   frames++;
   if (frames === 3) window.__ready = true;
-  const dt = Math.min(0.05, Math.max(0.0, t - lastT));
+  const forcedDt = q.has('dt') ? Number(q.get('dt')) : 0;
+  const dt = forcedDt > 0 ? forcedDt : Math.min(0.05, Math.max(0.0, t - lastT));
   lastT = t;
 
   // ---- walk like a person
-  const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  const iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  if (forced.code) {
+    if (performance.now() < forced.until) keys[forced.code] = true;
+    else { keys[forced.code] = false; forced.code = null; }
+  }
+  if (q.has('dbg')) document.title = player.z.toFixed(2) + ' v' + player.vz.toFixed(2) + ' dt' + dt.toFixed(3) + ' k' + (keys.KeyW ? 1 : 0) + ' t' + t.toFixed(1);
+  let ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  if (touchInput.active) { ix = touchInput.x; iz = touchInput.z; }
   const running = !!(keys.ShiftLeft || keys.ShiftRight);
   const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
   let wx = -sy * iz + cy * ix;
   let wz = -cy * iz - sy * ix;
-  const wl = Math.hypot(wx, wz);
-  if (wl > 0) { wx /= wl; wz /= wl; }
-  const want = (wl > 0 ? (running ? 3.4 : 1.55) : 0);
+  const rawLen = Math.hypot(wx, wz);
+  const mag = Math.min(1, rawLen);
+  if (rawLen > 1e-4) { wx /= rawLen; wz /= rawLen; } else { wx = 0; wz = 0; }
+  const want = (running ? 3.4 : 1.55) * mag;
   const k = 1 - Math.exp(-10 * dt);
   player.vx += (wx * want - player.vx) * k;
   player.vz += (wz * want - player.vz) * k;
@@ -509,13 +733,26 @@ function frame() {
   pushOut(player, 0.34);
 
   const g = groundAt(player.x, player.z);
+  const wasOnGround = player.onGround;
   if (keys.Space && player.onGround) { player.vy = 4.1; player.onGround = false; }
   player.vy -= 9.8 * dt;
   player.y += player.vy * dt;
   if (player.y <= g) { player.y = g; player.vy = 0; player.onGround = true; }
   else { player.onGround = false; }
+  if (!wasOnGround && player.onGround) footstep(1.0, g < 0.20);
 
   const spd = Math.hypot(player.vx, player.vz);
+  // steps, at the pace of a person, with the wet street answering
+  if (player.onGround && spd > 0.30) {
+    player.stepDist += spd * dt;
+    const stride = running ? 0.98 : 0.74;
+    if (player.stepDist >= stride) {
+      player.stepDist -= stride;
+      footstep(running ? 0.95 : 0.62, groundAt(player.x, player.z) < 0.20);
+    }
+  } else if (spd < 0.20) {
+    player.stepDist = running ? 0.90 : 0.62;
+  }
   if (spd > 0.15) player.bob += dt * (running ? 11.5 : 7.6);
   const bobY = Math.sin(player.bob) * (running ? 0.032 : 0.019) * Math.min(1, spd);
   const tilt = Math.cos(player.bob * 0.5) * 0.006 * Math.min(1, spd);
@@ -523,7 +760,14 @@ function frame() {
   player.visY += (player.y - player.visY) * (1 - Math.exp(-12 * dt));
   // the breath you take when you stand still
   const breath = Math.sin(t * 1.7) * 0.0045 * (1 - Math.min(1, spd));
-  camera.position.set(player.x, player.visY + EYE + bobY + breath, player.z);
+  // running opens the view a little; stopping settles you down onto your heels
+  const targetFov = (running && spd > 2.0) ? 78 : 72;
+  camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
+  camera.updateProjectionMatrix();
+  if (player.prevSpd > 1.1 && spd < 0.25) player.dip = 0.045;
+  player.dip *= Math.exp(-5.5 * dt);
+  player.prevSpd = spd;
+  camera.position.set(player.x, player.visY + EYE + bobY + breath - player.dip, player.z);
   camera.rotation.set(player.pitch, player.yaw, tilt);
 
   requestAnimationFrame(frame);
