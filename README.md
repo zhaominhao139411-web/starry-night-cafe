@@ -108,3 +108,10 @@ and cross-fading between them (the same two-phase advection the town sky uses),
 amplitude scaled by the flow's coherence. It starts when `uAlive` rises, ~1.4 s after load.
 
 `?t0=6` offsets the sky clock (handy for comparing two frames).
+## Our sky, his moon
+
+The sky is the one painted offline by `tools/paint_sky.py` (baked with `NO_MOON=1`,
+so no moon of ours is in it). The moon alone is cut from the painting: `src/moon.png`
+is a 160 px crop round it with a radial alpha, pasted on the dome as a small plane
+fixed in the world (`uMC/uMR/uMU/uMTan` in `sky_live.frag`), so it keeps his crescent
+and its rings while everything else stays ours.
