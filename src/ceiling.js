@@ -41,9 +41,9 @@ const shared = {
   uMoonDir: { value: new THREE.Vector3(0.2, 0.9, -0.35).normalize() },
   uMoonCol: { value: new THREE.Color(0x223055) },
   uFog: { value: new THREE.Color(0x05070f) },
-  uLPos: { value: [new THREE.Vector3(-3.2, 1.4, 2.6), new THREE.Vector3(2.8, 1.1, -2.2), new THREE.Vector3(0, 3.4, 0), new THREE.Vector3(0, 0.2, 0)] },
-  uLCol: { value: [new THREE.Color(0xffab48), new THREE.Color(0xff8a2c), new THREE.Color(0x8fa8ff), new THREE.Color(0x334466)] },
-  uLInt: { value: [3.2, 1.6, 1.2, 0.6] },
+  uLPos: { value: [new THREE.Vector3(-3.2, 1.4, 2.6), new THREE.Vector3(2.8, 1.1, -2.2), new THREE.Vector3(0, 3.4, 0), new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(0, 0.3, 0), new THREE.Vector3(0, 0.4, 0)] },
+  uLCol: { value: [new THREE.Color(0xffab48), new THREE.Color(0xff8a2c), new THREE.Color(0x8fa8ff), new THREE.Color(0x334466), new THREE.Color(0x000000), new THREE.Color(0x000000)] },
+  uLInt: { value: [3.2, 1.6, 1.2, 0.6, 0.0, 0.0] },
 };
 
 function paint(kind, a, b, o) {
