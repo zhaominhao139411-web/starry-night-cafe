@@ -15,6 +15,7 @@ const camera = new THREE.PerspectiveCamera(72, W / H, 0.05, 400);
 camera.rotation.order = 'YXZ';
 
 const q = new URLSearchParams(location.search);
+const skyT0 = q.has('t0') ? Number(q.get('t0')) : 0;
 if (q.has('cam')) {
   const v = q.get('cam').split(',').map(Number);
   player.x = v[0]; player.z = v[2]; player.y = v[1] - EYE;
@@ -90,6 +91,13 @@ const skyPhoto = await new Promise(function (res, rej) {
 skyPhoto.colorSpace = THREE.SRGBColorSpace;
 skyPhoto.flipY = false;
 skyPhoto.anisotropy = 8;
+
+const skyPhotoFlow = await new Promise(function (res, rej) {
+  new THREE.TextureLoader().load(assetUrl('./src/sky_photo_flow.png'), res, undefined, rej);
+});
+skyPhotoFlow.colorSpace = THREE.NoColorSpace;
+skyPhotoFlow.flipY = false;
+skyPhotoFlow.anisotropy = 4;
 
 function paint(kind, a, b, o) {
   o = o || {};
@@ -373,6 +381,7 @@ const sky = new THREE.Mesh(
     uAzSpan: { value: Math.PI * 2 },
     uElTop: { value: Math.PI / 2 },
     tPhoto: { value: skyPhoto },
+    tPhotoFlow: { value: skyPhotoFlow },
     uPC: { value: new THREE.Vector3(0, 0, -1) },
     uPR: { value: new THREE.Vector3(1, 0, 0) },
     uPU: { value: new THREE.Vector3(0, 1, 0) },
@@ -681,7 +690,7 @@ function frame() {
   const t = clock.getElapsedTime();
   shared.uTime.value = t;
   postMat.uniforms.uTime.value = t;
-  sky.material.uniforms.uTime.value = t;
+  sky.material.uniforms.uTime.value = t + skyT0;
   sky.material.uniforms.uAlive.value = Math.min(1.0, Math.max(0.0, (t - 1.4) / 5.0));
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
