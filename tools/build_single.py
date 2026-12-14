@@ -1,6 +1,6 @@
 """Pack the whole scene into one HTML file: shaders, painted sky, flow map, code.
-Three.js itself comes from a CDN through the import map, so the file opens by
-double-click and needs no server."""
+Three.js rides in the import map too, as data URLs, so the file opens by
+double-click and talks to no server at all."""
 import base64
 import json
 import pathlib
@@ -8,6 +8,14 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHADERS = ['common.glsl', 'paint.vert.glsl', 'paint.frag.glsl', 'sky_live.frag.glsl',
            'post.vert.glsl', 'post.glsl', 'bloom.glsl']
+
+def three_importmap():
+    """Three as two data URLs: the core module, and the module that imports it."""
+    core = base64.b64encode((ROOT / 'vendor' / 'three.core.js').read_bytes()).decode()
+    core_url = 'data:text/javascript;base64,' + core
+    mod = (ROOT / 'vendor' / 'three.module.js').read_text().replace('./three.core.js', core_url)
+    mod_url = 'data:text/javascript;base64,' + base64.b64encode(mod.encode()).decode()
+    return '<script type="importmap">' + json.dumps({'imports': {'three': mod_url}}) + '</script>'
 
 def main():
     shaders = {}
@@ -26,7 +34,7 @@ def main():
             '<title>Starry Night — the cafe terrace, alive</title>',
             '<meta name="google" content="notranslate" />',
             '<style>html,body{margin:0;height:100%;background:#04050a;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>',
-            '<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.187.0/build/three.module.js"}}</script>',
+            three_importmap(),
             '</head>', '<body>', '<canvas id="gl"></canvas>',
             '<script type="module">',
             'globalThis.__INLINE = ' + json.dumps({'shaders': shaders, 'assets': assets}) + ';',
