@@ -8,6 +8,7 @@ opaque in the middle and gone at the rim.
     python3 tools/make_moon.py          # rewrites src/moon.png
 """
 import pathlib
+import sys
 
 import numpy as np
 from PIL import Image
@@ -26,7 +27,8 @@ EDGE_FADE = 20.0    # the moon runs off the picture's top-right corner: fade wha
                     # had to be clamped, so the cut never shows as a straight line
 
 
-def main():
+def main(out=None):
+    dest = pathlib.Path(out) if out else OUT
     src = np.array(Image.open(SRC).convert("RGB")).astype(np.float32) / 255.0
     side = int(round(2 * R))
     h, w, _ = src.shape
@@ -53,9 +55,9 @@ def main():
     alpha = t * t * (3.0 - 2.0 * t) * keep
 
     out = np.dstack([rgb, alpha])
-    Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA").save(OUT)
-    print("wrote", OUT, OUT.stat().st_size, "bytes; crop", side, "px ->", N)
+    Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA").save(dest)
+    print("wrote", dest, dest.stat().st_size, "bytes; crop", side, "px ->", N)
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else None)
