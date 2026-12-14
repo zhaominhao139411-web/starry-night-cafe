@@ -15,9 +15,9 @@ uniform vec3 uAmbient;
 uniform vec3 uMoonDir;
 uniform vec3 uMoonCol;
 uniform vec3 uFog;
-uniform vec3 uLPos[4];
-uniform vec3 uLCol[4];
-uniform float uLInt[4];
+uniform vec3 uLPos[6];
+uniform vec3 uLCol[6];
+uniform float uLInt[6];
 //COMMON
 
 // one stroke: a long ellipse of paint, tapered at both ends, ragged down its sides,
@@ -108,7 +108,7 @@ void main(){
   n = normalize(mix(n, dot(nl, n) < 0.0 ? -nl : nl, 0.85));
 
   vec3 irr = uAmbient;
-  for (int i = 0; i < 4; i++){
+  for (int i = 0; i < 6; i++){
     vec3 L = uLPos[i] - vP;
     float d2 = dot(L, L);
     L *= inversesqrt(d2 + 1e-4);
