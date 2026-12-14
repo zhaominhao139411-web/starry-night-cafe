@@ -8,13 +8,12 @@ uniform float uAz0;
 uniform float uAzSpan;
 uniform float uElTop;
 uniform float uAmp;
-uniform sampler2D tPhoto;
-uniform sampler2D tPhotoFlow;
-uniform vec3 uPC;
-uniform vec3 uPR;
-uniform vec3 uPU;
-uniform vec2 uPTan;
-uniform float uPhotoOn;
+uniform sampler2D tMoon;
+uniform vec3 uMC;
+uniform vec3 uMR;
+uniform vec3 uMU;
+uniform vec2 uMTan;
+uniform float uMoonOn;
 
 float hash21(vec2 p){
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -49,34 +48,25 @@ void main(){
   vec3 c1 = paintAt(uv - dir * amp * (p1 - 0.5) * 2.0);
   vec3 c = mix(c1, c0, 1.0 - abs(2.0 * p0 - 1.0));
 
-  // his own sky, hung in front of everything: a plane of paint fixed in the world
-  float photo = 0.0;
-  vec3 pc = vec3(0.0);
-  float zz = dot(d, uPC);
+  // his moon, cut out of the painting and hung in our own sky
+  float moon = 0.0;
+  vec3 mc = vec3(0.0);
+  float zz = dot(d, uMC);
   if (zz > 0.06) {
-    vec2 q = vec2(dot(d, uPR), dot(d, uPU)) / zz;
-    vec2 uv = vec2(0.5 + q.x / (2.0 * uPTan.x), 0.5 + q.y / (2.0 * uPTan.y));
-    float e = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x)
-            * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.80, uv.y);
-    vec2 tuv = vec2(uv.x, 1.0 - uv.y);
-    // his strokes creep along their own direction, exactly as the town sky does
-    vec3 f = texture2D(tPhotoFlow, tuv).rgb;
-    float th = 0.5 * atan(f.g * 2.0 - 1.0, f.r * 2.0 - 1.0);
-    vec2 dr = vec2(cos(th), sin(th)) * vec2(1.0, 2048.0 / 900.0);
-    float ph = uTime * 0.085 + vnoise(tuv * 6.0);
-    float q0 = fract(ph), q1 = fract(ph + 0.5);
-    float ampp = 0.0075 * (0.25 + 0.75 * f.b) * uAlive;
-    vec3 p0c = texture2D(tPhoto, clamp(tuv - dr * ampp * (q0 - 0.5) * 2.0, vec2(0.001), vec2(0.999))).rgb;
-    vec3 p1c = texture2D(tPhoto, clamp(tuv - dr * ampp * (q1 - 0.5) * 2.0, vec2(0.001), vec2(0.999))).rgb;
-    pc = mix(p1c, p0c, 1.0 - abs(2.0 * q0 - 1.0));
-    photo = e * uPhotoOn;
+    vec2 q = vec2(dot(d, uMR), dot(d, uMU)) / zz;
+    vec2 muv = vec2(0.5 + q.x / (2.0 * uMTan.x), 0.5 + q.y / (2.0 * uMTan.y));
+    if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
+      vec4 m = texture2D(tMoon, vec2(muv.x, 1.0 - muv.y));
+      mc = m.rgb;
+      moon = m.a * uMoonOn;
+    }
   }
-  c = mix(c, pc, photo);
+  c = mix(c, mc, moon);
 
-  // night: deep ground, pale strokes keep their heat
-  c = pow(c, vec3(1.24)) * mix(0.40, 0.50, photo);
+  // night: deep ground, pale strokes keep their heat — and the moon keeps its light
+  c = pow(c, vec3(1.24)) * mix(0.40, 0.50, moon);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c += c * smoothstep(0.34, 0.88, l) * mix(0.28, 0.06, photo);
+  c += c * smoothstep(0.34, 0.88, l) * mix(0.28, 0.02, moon);
 
   // the two ends of the sky are the same place: let them melt into one another
   float seam = smoothstep(0.975, 1.0, abs(u - 0.5) * 2.0);
