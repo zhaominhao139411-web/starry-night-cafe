@@ -59,6 +59,9 @@ void main(){
       vec4 m = texture2D(tMoon, vec2(muv.x, 1.0 - muv.y));
       mc = m.rgb;
       moon = m.a * uMoonOn;
+      // the square the moon is painted on must not leave a rim: fade it out well
+      // inside its own border
+      moon *= smoothstep(0.0, 0.16, min(min(muv.x, 1.0 - muv.x), min(muv.y, 1.0 - muv.y)));
     }
   }
   c = mix(c, mc, moon);
