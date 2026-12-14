@@ -85,19 +85,12 @@ skyFlow.wrapS = THREE.RepeatWrapping;
 skyFlow.wrapT = THREE.ClampToEdgeWrapping;
 skyFlow.anisotropy = 4;
 
-const skyPhoto = await new Promise(function (res, rej) {
-  new THREE.TextureLoader().load(assetUrl('./src/sky_photo.jpg'), res, undefined, rej);
+const skyMoon = await new Promise(function (res, rej) {
+  new THREE.TextureLoader().load(assetUrl('./src/moon.png'), res, undefined, rej);
 });
-skyPhoto.colorSpace = THREE.SRGBColorSpace;
-skyPhoto.flipY = false;
-skyPhoto.anisotropy = 8;
-
-const skyPhotoFlow = await new Promise(function (res, rej) {
-  new THREE.TextureLoader().load(assetUrl('./src/sky_photo_flow.png'), res, undefined, rej);
-});
-skyPhotoFlow.colorSpace = THREE.NoColorSpace;
-skyPhotoFlow.flipY = false;
-skyPhotoFlow.anisotropy = 4;
+skyMoon.colorSpace = THREE.SRGBColorSpace;
+skyMoon.flipY = false;
+skyMoon.anisotropy = 8;
 
 function paint(kind, a, b, o) {
   o = o || {};
@@ -380,22 +373,21 @@ const sky = new THREE.Mesh(
     uAz0: { value: 0 },
     uAzSpan: { value: Math.PI * 2 },
     uElTop: { value: Math.PI / 2 },
-    tPhoto: { value: skyPhoto },
-    tPhotoFlow: { value: skyPhotoFlow },
-    uPC: { value: new THREE.Vector3(0, 0, -1) },
-    uPR: { value: new THREE.Vector3(1, 0, 0) },
-    uPU: { value: new THREE.Vector3(0, 1, 0) },
-    uPTan: { value: new THREE.Vector2(1.09, 0.49) },
-    uPhotoOn: { value: 1.0 },
+    tMoon: { value: skyMoon },
+    uMC: { value: new THREE.Vector3(0, 0, -1) },
+    uMR: { value: new THREE.Vector3(1, 0, 0) },
+    uMU: { value: new THREE.Vector3(0, 1, 0) },
+    uMTan: { value: new THREE.Vector2(0.30, 0.30) },
+    uMoonOn: { value: 1.0 },
   } })
 );
 const viewDir = new THREE.Vector3();
 camera.getWorldDirection(viewDir);
 sky.material.uniforms.uAz0.value = Math.atan2(viewDir.z, viewDir.x) + 0.90;
 {
-  // hang the painting in the sky, fixed in the world, a little above the horizon
-  const pitch = 0.34;
-  const turn = 0.12;
+  // his moon, fixed in the world, up and to the right of the opening view
+  const pitch = 0.44;
+  const turn = -0.30;
   const vx = viewDir.x * Math.cos(turn) + viewDir.z * Math.sin(turn);
   const vz = -viewDir.x * Math.sin(turn) + viewDir.z * Math.cos(turn);
   const pc = new THREE.Vector3(vx, 0, vz).normalize().multiplyScalar(Math.cos(pitch));
@@ -403,9 +395,9 @@ sky.material.uniforms.uAz0.value = Math.atan2(viewDir.z, viewDir.x) + 0.90;
   pc.normalize();
   const pr = new THREE.Vector3().crossVectors(pc, new THREE.Vector3(0, 1, 0)).normalize();
   const pu = new THREE.Vector3().crossVectors(pr, pc).normalize();
-  sky.material.uniforms.uPC.value.copy(pc);
-  sky.material.uniforms.uPR.value.copy(pr);
-  sky.material.uniforms.uPU.value.copy(pu);
+  sky.material.uniforms.uMC.value.copy(pc);
+  sky.material.uniforms.uMR.value.copy(pr);
+  sky.material.uniforms.uMU.value.copy(pu);
 }
 sky.renderOrder = -1;
 scene.add(sky);
